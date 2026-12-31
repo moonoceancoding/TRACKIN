@@ -52,6 +52,11 @@ function Dashboard() {
   const [msg, setMsg] = useState('Loading…');
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState('add');
+  const [peek, setPeek] = useState(false);
+  const [trends, setTrends] = useState(false);
+  const [vs, setVs] = useState('');
+  const [budgets, setBudgets] = useState({});
+  useEffect(() => { db.auth.getUser().then(({ data }) => setBudgets(data.user?.user_metadata?.budgets || {})); }, []);
 
   async function load() {
     let all = [];
@@ -99,7 +104,24 @@ function Dashboard() {
   const shown = inMonth.filter(r => (!type || r.type === type) &&
     `${r.category} ${r.description} ${r.payment_method} ${r.tags}`.toLowerCase().includes(query.toLowerCase()));
   const byCat = CATS.expense.map(c => [c, sum(inMonth.filter(r => r.category === c), 'expense')]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
-  const stats = [['Balance (all time)', inr(sum(rows, 'income') - sum(rows, 'expense') - sum(rows, 'investment'))], ['Income', inr(income)], ['Expenses', inr(expense)], ['Investments', inr(invested)], ['Unallocated this month', inr(income - expense - invested)], ['Transactions', inMonth.length]];
+  const stats = [['Balance', inr(income - expense - invested)], ['Income', inr(income)], ['Expenses', inr(expense)], ['Transactions', inMonth.length]];
+  const spent = c => sum(inMonth.filter(r => r.category === c), 'expense');
+  const budgetCats = CATS.expense.filter(c => budgets[c] || spent(c)).sort((x, y) => spent(y) - spent(x));
+  const level = c => !budgets[c] ? '' : spent(c) > budgets[c] ? 'over' : spent(c) >= budgets[c] * 0.8 ? 'near' : '';
+  const alerts = CATS.expense.filter(level).map(c => `${c}: ${Math.round(spent(c) / budgets[c] * 100)}%`);
+  const months = [5, 4, 3, 2, 1, 0].map(i => { const [y, m] = month.split('-').map(Number); return new Date(y, m - 1 - i, 1).toLocaleDateString('en-CA').slice(0, 7); });
+  const trend = months.map(key => { const list = rows.filter(r => r.date.startsWith(key)); return { key, inc: sum(list, 'income'), out: sum(vs ? list.filter(r => r.category === vs) : list, 'expense') }; });
+  const top = Math.max(1, ...trend.flatMap(t => [t.inc, t.out]));
+
+  async function saveBudgets(e) {
+    e.preventDefault();
+    const next = {};
+    for (const [c, v] of new FormData(e.target)) if (Number(v) > 0) next[c] = Math.round(Number(v) * 100);
+    const { error } = await db.auth.updateUser({ data: { budgets: next } });
+    if (error) return setMsg('Budgets not saved: ' + error.message);
+    setBudgets(next); setMsg('Budgets saved.');
+  }
+
 
   async function report() {
     try {
@@ -121,11 +143,14 @@ function Dashboard() {
 
   return <main className={`app ${tab}`}>
     <header><h1>TRACKIN</h1>
-      <input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} aria-label="Month" />
+      <input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} onClick={e => { try { e.target.showPicker(); } catch {} }} aria-label="Month" />
+      <button onClick={() => setTrends(true)}>Trends</button>
       <button onClick={report}>Report</button>
       <button onClick={() => db.auth.signOut()}>Sign out</button></header>
     <p role="status">{msg}</p>
-    <section className="stats">{stats.map(([k, v]) => <div key={k}><span>{k}</span><strong>{v}</strong></div>)}</section>
+    {alerts.length > 0 && <p className="warn">⚠ Budget: {alerts.join(', ')}</p>}
+    <section className="stats">{stats.map(([k, v]) => <div key={k}><span>{k}</span><strong>{v}</strong></div>)}
+      <button className="peek" onClick={() => setPeek(!peek)}>{peek ? `All time: ${inr(sum(rows, 'income') - sum(rows, 'expense') - sum(rows, 'investment'))}` : 'Show all-time balance'}</button></section>
     <div className="grid">
       <form onSubmit={save}>
         <h2>{form.id ? 'Edit transaction' : 'Add transaction'}</h2>
@@ -142,8 +167,15 @@ function Dashboard() {
         {form.id && <button type="button" onClick={() => setForm(blank())}>Cancel</button>}
       </form>
       <section className="cats">
-        <h2>Spending by category</h2>
-        {byCat.length ? byCat.map(([c, v]) => <div key={c} className="bar"><span>{c}: {inr(v)}</span><progress max={expense} value={v} /></div>) : <p>No expenses this month.</p>}
+        <h2>Spending and budgets</h2>
+        {budgetCats.length ? budgetCats.map(c => <div key={c} className={`bar ${level(c)}`}>
+          <span>{c}: {inr(spent(c))}{budgets[c] ? ` of ${inr(budgets[c])}` : ''}{level(c) === 'over' ? ' (over budget)' : level(c) === 'near' ? ' (close)' : ''}</span>
+          <progress max={budgets[c] || expense || 1} value={spent(c)} /></div>) : <p>No expenses this month.</p>}
+        <details><summary>Set monthly budgets (₹)</summary>
+          <form key={JSON.stringify(budgets)} onSubmit={saveBudgets} className="budgets">
+            {CATS.expense.map(c => <label key={c}>{c}<input name={c} type="number" min="0" step="0.01" inputMode="decimal" defaultValue={budgets[c] ? budgets[c] / 100 : ''} /></label>)}
+            <button>Save budgets</button>
+          </form></details>
       </section>
       <section className="history">
         <h2>Transactions</h2>
@@ -157,6 +189,13 @@ function Dashboard() {
         {!shown.length && <p>No transactions to show.</p>}
       </section>
     </div>
+    {trends && <div className="overlay"><section>
+      <button onClick={() => setTrends(false)}>Close</button>
+      <h2>Last 6 months</h2>
+      <select value={vs} onChange={e => setVs(e.target.value)} aria-label="Compare with"><option value="">Income vs all expenses</option>{CATS.expense.map(c => <option key={c} value={c}>Income vs {c}</option>)}</select>
+      <div className="chart">{trend.map(t => <div key={t.key}><div><i style={{ height: `${t.inc / top * 100}%` }} /><i style={{ height: `${t.out / top * 100}%` }} /></div><small>{new Date(t.key + '-01T00:00').toLocaleDateString('en-IN', { month: 'short' })}</small></div>)}</div>
+      <table><thead><tr><th>Month</th><th>Income (green)</th><th>Spent (red)</th></tr></thead><tbody>{trend.map(t => <tr key={t.key}><td>{t.key}</td><td>{inr(t.inc)}</td><td>{inr(t.out)}</td></tr>)}</tbody></table>
+    </section></div>}
     <nav>{[['add', 'Add'], ['summary', 'Summary'], ['list', 'History']].map(([k, v]) => <button key={k} aria-current={tab === k} onClick={() => setTab(k)}>{v}</button>)}</nav>
   </main>;
 }
