@@ -6,6 +6,7 @@ const CATS = {
   expense: ['Food & Dining','Groceries','Transportation','Fuel','Shopping','Housing & Rent','Electricity & Utilities','Internet & Mobile','Healthcare','Education','Entertainment','Travel','Personal Care','Subscriptions','Investments','Family','Miscellaneous'],
   income: ['Salary','Freelancing','Business','Interest','Dividends','Refunds','Gifts','Other Income'],
   transfer: ['Transfer'],
+  investment: ['SIP','Stocks','Mutual Fund','Gold','Other Investment'],
 };
 const PAY = ['UPI','Cash','Debit card','Credit card','Bank transfer','Other'];
 const FIELDS = ['date','type','category','subcategory','description','payment_method','account','notes','tags'];
@@ -101,11 +102,11 @@ function Dashboard() {
   }
 
   const inMonth = rows.filter(r => r.date.startsWith(month));
-  const income = sum(inMonth, 'income'), expense = sum(inMonth, 'expense');
+  const income = sum(inMonth, 'income'), expense = sum(inMonth, 'expense'), invested = sum(inMonth, 'investment');
   const shown = inMonth.filter(r => (!type || r.type === type) &&
     `${r.category} ${r.description} ${r.payment_method} ${r.tags}`.toLowerCase().includes(query.toLowerCase()));
   const byCat = CATS.expense.map(c => [c, sum(inMonth.filter(r => r.category === c), 'expense')]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
-  const stats = [['Balance (all time)', inr(sum(rows, 'income') - sum(rows, 'expense'))], ['Income', inr(income)], ['Expenses', inr(expense)], ['Savings this month', inr(income - expense)], ['Transactions', inMonth.length]];
+  const stats = [['Balance (all time)', inr(sum(rows, 'income') - sum(rows, 'expense') - sum(rows, 'investment'))], ['Income', inr(income)], ['Expenses', inr(expense)], ['Investments', inr(invested)], ['Unallocated this month', inr(income - expense - invested)], ['Transactions', inMonth.length]];
 
   return <main>
     <header><h1>TRACKIN</h1>
