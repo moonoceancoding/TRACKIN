@@ -51,6 +51,7 @@ function Dashboard() {
   const [query, setQuery] = useState('');
   const [msg, setMsg] = useState('Loading…');
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState('add');
 
   async function load() {
     let all = [];
@@ -83,7 +84,7 @@ function Dashboard() {
     const { error } = await db.from('transactions').upsert(rec);
     setBusy(false);
     if (error) return setMsg('Not saved: ' + error.message);
-    setForm(blank()); await load(); setMsg('Transaction saved.');
+    setForm(f => ({ ...blank(), date: f.date, type: f.type, category: f.category, payment_method: f.payment_method })); await load(); setMsg('Transaction saved.');
   }
 
   async function remove(r) {
@@ -108,7 +109,7 @@ function Dashboard() {
   const byCat = CATS.expense.map(c => [c, sum(inMonth.filter(r => r.category === c), 'expense')]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
   const stats = [['Balance (all time)', inr(sum(rows, 'income') - sum(rows, 'expense') - sum(rows, 'investment'))], ['Income', inr(income)], ['Expenses', inr(expense)], ['Investments', inr(invested)], ['Unallocated this month', inr(income - expense - invested)], ['Transactions', inMonth.length]];
 
-  return <main>
+  return <main className={`app ${tab}`}>
     <header><h1>TRACKIN</h1>
       <input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} aria-label="Month" />
       <button onClick={exportCsv}>Export CSV</button>
@@ -122,24 +123,30 @@ function Dashboard() {
         <input name="amount" value={form.amount} onChange={set} inputMode="decimal" placeholder="Amount (₹)" required />
         <input name="date" type="date" value={form.date} onChange={set} required />
         <select name="category" value={form.category} onChange={set} aria-label="Category">{CATS[form.type].map(c => <option key={c}>{c}</option>)}</select>
-        {['subcategory', 'description', 'account', 'notes', 'tags'].map(k => <input key={k} name={k} value={form[k] || ''} onChange={set} placeholder={k[0].toUpperCase() + k.slice(1)} />)}
+        <input name="description" value={form.description || ''} onChange={set} placeholder="Description" />
         <select name="payment_method" value={form.payment_method} onChange={set} aria-label="Payment method">{PAY.map(p => <option key={p}>{p}</option>)}</select>
+        <details><summary>More details</summary>
+          {['subcategory', 'account', 'notes', 'tags'].map(k => <input key={k} name={k} value={form[k] || ''} onChange={set} placeholder={k[0].toUpperCase() + k.slice(1)} />)}
+        </details>
         <button disabled={busy}>{busy ? 'Saving…' : 'Save transaction'}</button>
         {form.id && <button type="button" onClick={() => setForm(blank())}>Cancel</button>}
       </form>
-      <section>
+      <section className="cats">
         <h2>Spending by category</h2>
         {byCat.length ? byCat.map(([c, v]) => <div key={c} className="bar"><span>{c}: {inr(v)}</span><progress max={expense} value={v} /></div>) : <p>No expenses this month.</p>}
+      </section>
+      <section className="history">
         <h2>Transactions</h2>
         <input placeholder="Search" value={query} onChange={e => setQuery(e.target.value)} />
         <select value={type} onChange={e => setType(e.target.value)} aria-label="Filter type"><option value="">All types</option>{Object.keys(CATS).map(t => <option key={t}>{t}</option>)}</select>
         <ul>{shown.map(r => <li key={r.id}>
           <span><b>{r.description || r.category}</b><small>{r.date}, {r.category}, {r.type}</small></span>
           <strong className={r.type}>{inr(r.amount_paise)}</strong>
-          <button onClick={() => setForm({ ...blank(), ...r, amount: (r.amount_paise / 100).toFixed(2) })}>Edit</button>
+          <button onClick={() => { setForm({ ...blank(), ...r, amount: (r.amount_paise / 100).toFixed(2) }); setTab('add'); }}>Edit</button>
           <button onClick={() => remove(r)}>Delete</button></li>)}</ul>
         {!shown.length && <p>No transactions to show.</p>}
       </section>
     </div>
+    <nav>{[['add', 'Add'], ['summary', 'Summary'], ['list', 'History']].map(([k, v]) => <button key={k} aria-current={tab === k} onClick={() => setTab(k)}>{v}</button>)}</nav>
   </main>;
 }
