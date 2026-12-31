@@ -94,14 +94,6 @@ function Dashboard() {
     await load(); setMsg('Transaction deleted.');
   }
 
-  function exportCsv() {
-    const cell = v => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-    const lines = [['id', 'amount', ...FIELDS], ...rows.map(r => [r.id, (r.amount_paise / 100).toFixed(2), ...FIELDS.map(k => r[k])])];
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([lines.map(l => l.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
-    a.download = 'trackin.csv'; a.click();
-  }
-
   const inMonth = rows.filter(r => r.date.startsWith(month));
   const income = sum(inMonth, 'income'), expense = sum(inMonth, 'expense'), invested = sum(inMonth, 'investment');
   const shown = inMonth.filter(r => (!type || r.type === type) &&
@@ -109,30 +101,28 @@ function Dashboard() {
   const byCat = CATS.expense.map(c => [c, sum(inMonth.filter(r => r.category === c), 'expense')]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
   const stats = [['Balance (all time)', inr(sum(rows, 'income') - sum(rows, 'expense') - sum(rows, 'investment'))], ['Income', inr(income)], ['Expenses', inr(expense)], ['Investments', inr(invested)], ['Unallocated this month', inr(income - expense - invested)], ['Transactions', inMonth.length]];
 
-  function report() {
-    const esc = v => String(v ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    const name = new Date(month + '-01T00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-    const w = window.open('', '_blank');
-    if (!w) return setMsg('Allow pop-ups to open the report.');
-    const cards = [['Income', income], ['Expenses', expense], ['Investments', invested], ['Unallocated', income - expense - invested]];
-    w.document.write(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TRACKIN ${name}</title>
-<style>body{font:14px system-ui,sans-serif;color:#141a2e;max-width:800px;margin:auto;padding:20px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-h1{font:700 28px Georgia,serif;letter-spacing:.15em;border-bottom:3px solid #b98f45;padding-bottom:8px}h2{font:700 19px Georgia,serif;color:#8a6728}
-.c{display:grid;grid-template-columns:1fr 1fr;gap:8px}.c div{background:#f7f2e6;padding:12px;border-radius:8px}.c b{display:block;font-size:20px}
-table{width:100%;border-collapse:collapse}th{background:#141a2e;color:#f0d79a;text-align:left}th,td{padding:7px;border-bottom:1px solid #ddd}td:last-child,th:last-child{text-align:right;white-space:nowrap}
-button{padding:10px 18px}@media print{button{display:none}}</style>
-<button onclick="print()">Print / Save as PDF</button><h1>TRACKIN</h1><p>Monthly report: ${name}</p>
-<div class="c">${cards.map(([k, v]) => `<div>${k}<b>${inr(v)}</b></div>`).join('')}</div>
-<h2>Spending by category</h2><table><tr><th>Category</th><th>Share</th><th>Amount</th></tr>${byCat.map(([c, v]) => `<tr><td>${esc(c)}</td><td>${(v / expense * 100).toFixed(1)}%</td><td>${inr(v)}</td></tr>`).join('')}</table>
-<h2>Transactions (${inMonth.length})</h2><table><tr><th>Date</th><th>Details</th><th>Type</th><th>Amount</th></tr>${inMonth.map(r => `<tr><td>${r.date.split('-').reverse().join('/')}</td><td>${esc(r.description || r.category)}<br><small>${esc(r.category)}</small></td><td>${r.type}</td><td>${inr(r.amount_paise)}</td></tr>`).join('')}</table>`);
-    w.document.close();
+  async function report() {
+    try {
+      const { jsPDF } = await import('jspdf');
+      const { default: autoTable } = await import('jspdf-autotable');
+      const rs = p => 'Rs. ' + (p / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+      const name = new Date(month + '-01T00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+      const pdf = new jsPDF();
+      pdf.setFontSize(22); pdf.text('TRACKIN', 14, 18);
+      pdf.setFontSize(11); pdf.text(`Monthly report: ${name}`, 14, 26);
+      const table = (head, body) => autoTable(pdf, { head: [head], body, startY: pdf.lastAutoTable ? pdf.lastAutoTable.finalY + 8 : 32,
+        headStyles: { fillColor: [20, 26, 46], textColor: [240, 215, 154] }, columnStyles: { [head.length - 1]: { halign: 'right' } } });
+      table(['Summary', 'Amount'], [['Income', rs(income)], ['Expenses', rs(expense)], ['Investments', rs(invested)], ['Unallocated', rs(income - expense - invested)]]);
+      if (byCat.length) table(['Category', 'Share', 'Amount'], byCat.map(([c, v]) => [c, (v / expense * 100).toFixed(1) + '%', rs(v)]));
+      table(['Date', 'Details', 'Category', 'Type', 'Amount'], inMonth.map(r => [r.date.split('-').reverse().join('/'), r.description || '', r.category, r.type, rs(r.amount_paise)]));
+      pdf.save(`TRACKIN-${month}.pdf`);
+    } catch (e) { setMsg('Could not create the report: ' + e.message); }
   }
 
   return <main className={`app ${tab}`}>
     <header><h1>TRACKIN</h1>
       <input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} aria-label="Month" />
       <button onClick={report}>Report</button>
-      <button onClick={exportCsv}>CSV</button>
       <button onClick={() => db.auth.signOut()}>Sign out</button></header>
     <p role="status">{msg}</p>
     <section className="stats">{stats.map(([k, v]) => <div key={k}><span>{k}</span><strong>{v}</strong></div>)}</section>
