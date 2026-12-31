@@ -83,3 +83,5 @@ button:disabled { opacity: .6; cursor: wait; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+.ops{display:flex;gap:8px;align-items:center}.ops button{padding:4px 22px;font-size:20px}.ops output{margin-left:auto;color:var(--gold);font-weight:700}
