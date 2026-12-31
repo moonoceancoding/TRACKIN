@@ -170,3 +170,4 @@ function Dashboard() {
     <nav>{[['add', 'Add'], ['summary', 'Summary'], ['list', 'History']].map(([k, v]) => <button key={k} aria-current={tab === k} onClick={() => setTab(k)}>{v}</button>)}</nav>
   </main>;
 }
+
