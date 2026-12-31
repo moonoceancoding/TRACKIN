@@ -26,4 +26,23 @@ li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 0;border
 li span{margin-right:auto;display:grid}li button{padding:6px 12px;font-size:13px}
 .income{color:#6fd3a0}.expense{color:#f08a7e}.investment{color:var(--gold)}
 .login{max-width:420px;padding-top:12vh;text-align:center}.login h1{justify-content:center;margin:0}
-
+nav{display:none}details{display:grid}summary{cursor:pointer;padding:6px 0;color:var(--muted)}details input{width:100%;margin-top:8px}
+.grid>form{grid-row:span 2}
+@media(max-width:700px){
+html,body{height:100%;overflow:hidden}
+main.app{height:100vh;height:100dvh;display:flex;flex-direction:column;padding:10px 12px}
+.app header{gap:6px;padding-bottom:8px}.app h1{font-size:1.25rem;width:100%}.app h1::before{width:30px;height:30px}
+.app header input,.app header button{flex:1;padding:7px;font-size:13px;min-width:0}
+.app>p{margin:4px 0;font-size:13px}
+.app .stats,.app .grid>*{display:none}
+.app .grid{display:flex;flex:1;min-height:0;margin:6px 0}
+.app.add .grid>form{display:flex;flex-direction:column}
+.app.add form>*{flex-shrink:0}.app form h2{margin:0}.app form{gap:7px}.app form input,.app form select{padding:8px 12px;font-size:16px}
+.app.summary .stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.app .stats div{padding:8px 10px;gap:0}.app .stats strong{font-size:1.2rem}
+.app.summary .cats,.app.list .history{display:block}
+.app .grid>*{flex:1;width:100%;min-height:0;overflow-y:auto;padding:14px}
+.app.summary .grid{min-height:90px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-bottom:env(safe-area-inset-bottom)}
+nav button[aria-current=true]{background:var(--gold);color:#10131f;font-weight:700}
+}
