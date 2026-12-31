@@ -26,3 +26,4 @@ li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 0;border
 li span{margin-right:auto;display:grid}li button{padding:6px 12px;font-size:13px}
 .income{color:#6fd3a0}.expense{color:#f08a7e}.investment{color:var(--gold)}
 .login{max-width:420px;padding-top:12vh;text-align:center}.login h1{justify-content:center;margin:0}
+
