@@ -12,6 +12,11 @@ const PAY = ['UPI','Cash','Debit card','Credit card','Bank transfer','Other'];
 const FIELDS = ['date','type','category','subcategory','description','payment_method','account','notes','tags'];
 const inr = p => (p / 100).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 const today = () => new Date().toLocaleDateString('en-CA');
+const total = text => {
+  const t = text.replace(/[\s,]/g, '').replace(/−/g, '-');
+  if (!/^\d{1,9}(\.\d{1,2})?([+-]\d{1,9}(\.\d{1,2})?)*$/.test(t)) return 0;
+  return t.match(/[+-]?[\d.]+/g).reduce((a, n) => a + Math.round(Number(n) * 100), 0);
+};
 const blank = () => ({ id: null, type: 'expense', amount: '', date: today(), category: CATS.expense[0], subcategory: '', description: '', payment_method: 'UPI', account: '', notes: '', tags: '' });
 const sum = (rows, type) => rows.reduce((t, r) => r.type === type ? t + r.amount_paise : t, 0);
 
@@ -78,9 +83,8 @@ function Dashboard() {
   async function save(e) {
     e.preventDefault();
     if (busy) return;
-    const m = form.amount.trim().match(/^(\d{1,11})(?:\.(\d{1,2}))?$/);
-    const paise = m ? Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0')) : 0;
-    if (!paise) return setMsg('Enter an amount above zero, with at most 2 decimals.');
+    const paise = total(form.amount);
+    if (paise <= 0) return setMsg('Enter an amount or a sum like 120+45-20, with a result above zero.');
     setBusy(true);
     const id = form.id || crypto.randomUUID();
     if (!form.id) setForm(f => ({ ...f, newId: f.newId || id }));
@@ -155,7 +159,9 @@ function Dashboard() {
       <form onSubmit={save}>
         <h2>{form.id ? 'Edit transaction' : 'Add transaction'}</h2>
         <select name="type" value={form.type} onChange={set} aria-label="Type">{Object.keys(CATS).map(t => <option key={t}>{t}</option>)}</select>
-        <input name="amount" value={form.amount} onChange={set} inputMode="decimal" placeholder="Amount (₹)" required />
+        <input name="amount" value={form.amount} onChange={set} inputMode="decimal" placeholder="Amount (₹), e.g. 120+45" required />
+        <div className="ops">{['+', '-'].map(op => <button type="button" key={op} aria-label={op === '+' ? 'Add' : 'Subtract'} onClick={e => { setForm(f => ({ ...f, amount: f.amount + op })); e.target.closest('form').elements.amount.focus(); }}>{op === '+' ? '+' : '−'}</button>)}
+          <output>{/\d[+-]/.test(form.amount) && total(form.amount) > 0 ? `= ${inr(total(form.amount))}` : ''}</output></div>
         <input name="date" type="date" value={form.date} onChange={set} required />
         <select name="category" value={form.category} onChange={set} aria-label="Category">{CATS[form.type].map(c => <option key={c}>{c}</option>)}</select>
         <input name="description" value={form.description || ''} onChange={set} placeholder="Description" />
